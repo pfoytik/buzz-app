@@ -166,6 +166,8 @@ function setup(
     extensionErrors?: Readonly<Record<string, string>>;
     /** Why the agent config's list is paused. */
     mcpPaused?: string;
+    /** The channel's members, as the owner's channel list has them. */
+    members?: readonly string[];
   }> = {},
 ) {
   const fake = fakeSpawn({
@@ -239,7 +241,7 @@ function setup(
                   id: channel,
                   name: "general",
                   channelType: options.solo?.has(channel) ? "solo" : "stream",
-                  members: [],
+                  members: options.members ?? [],
                 },
               ],
       }),
@@ -7995,3 +7997,40 @@ it.each(["thread"] as const)(
     }
   },
 );
+
+describe("local patch: chat members may direct the agent", () => {
+  const fromBob = (extraTags: string[][] = []) =>
+    message("7", "@Gander what does the solver do?", {
+      pubkey: bob,
+      tags: [["h", channel], ["p", self], ...extraTags],
+    });
+  const outcome = async (
+    members: readonly string[],
+    event: RelayEvent,
+  ): Promise<"turn" | "ignored"> => {
+    const f = setup({ members });
+    const ignored = vi.fn();
+    try {
+      await f.deliver(event, { ignored });
+      await flush(100);
+      return f.goose() ? "turn" : "ignored";
+    } finally {
+      f.runtime.dispose();
+    }
+  };
+
+  it("takes a mention from a person in a chat its owner is in", async () => {
+    expect(await outcome([alice, bob], fromBob())).toBe("turn");
+  });
+  it("ignores a person's mention in a chat without its owner", async () => {
+    expect(await outcome([bob], fromBob())).toBe("ignored");
+  });
+  it("ignores another owner's agent", async () => {
+    expect(
+      await outcome([alice, bob], fromBob([["auth", "d".repeat(64)]])),
+    ).toBe("ignored");
+  });
+  it("still takes its owner's mention", async () => {
+    expect(await outcome([alice], message("8", "@Gander hi"))).toBe("turn");
+  });
+});

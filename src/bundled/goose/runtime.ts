@@ -992,7 +992,21 @@ export class GooseRuntime {
         agent.owner,
         workflowOf(reads, agent.pubkey),
       );
-      if (authority !== "owner") return ignored?.(authority);
+      // Local patch: a person in a chat the owner is also a member of may give
+      // this agent work. Other owners' agents (an `auth` tag), refused workflow
+      // mentions and chats without the owner (such as a DM to the agent alone)
+      // are still ignored.
+      let member = false;
+      if (
+        authority === undefined &&
+        !trigger.event.tags.some((tag) => tag[0] === "auth")
+      ) {
+        const room =
+          channelId ?? trigger.event.tags.find((tag) => tag[0] === "h")?.[1];
+        const found = room ? await reads?.channel(room) : undefined;
+        member = !!found?.members.includes(agent.owner);
+      }
+      if (authority !== "owner" && !member) return ignored?.(authority);
       signal.throwIfAborted();
     }
     if (this.settings(raw).scope === "community" && !reserved)

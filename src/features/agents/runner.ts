@@ -3432,7 +3432,13 @@ export class AgentRunners {
     return (
       mayDirect(event, agent.owner, agent.pubkey, (pubkey) =>
         this.host.profile?.(agent, pubkey),
-      ) || !!this.host.ownerHidden?.(agent, event)
+      ) ||
+      !!this.host.ownerHidden?.(agent, event) ||
+      // Local patch: a Goose agent also takes a person's mention (not another
+      // owner's agent's, which carries an `auth` tag) in a conversation its
+      // owner can read. Goose's runtime then checks the owner is a member.
+      (agent.type.startsWith("buzz.goose/") &&
+        !event.tags.some((tag) => tag[0] === "auth"))
     );
   }
   /** The job as it should run now, or undefined when it should not run: a
